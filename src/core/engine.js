@@ -1,3 +1,5 @@
+import { 注入存储 } from './storage.js';
+import { md5 as 简易MD5 } from './md5.js';
 /////////////////////////////////////////////////////// 引擎 ///////////////////////////////////////////////////////
 // 本文件由 cmliu/edgetunnel 的 _worker.js 原样拆出：
 //   · 顶部常量与全局状态保持不变
@@ -26,6 +28,8 @@ const 汇聚订阅_UA = 'v2rayN/edge' + 'tunnel (https://github.com/' + 特征�
 
 /////////////////////////////////////////////////////// 请求上下文 ///////////////////////////////////////////////////////
 export async function 创建上下文(request, env, ctx) {
+	// 非 Cloudflare 平台：把外部存储适配成 env.KV
+	env = await 注入存储(env || {});
 	let 请求URL文本 = request.url.replace(/%5[Cc]/g, '').replace(/\\/g, '');
 	const 请求URL锚点索引 = 请求URL文本.indexOf('#');
 	const 请求URL主体部分 = 请求URL锚点索引 === -1 ? 请求URL文本 : 请求URL文本.slice(0, 请求URL锚点索引);
@@ -50,7 +54,7 @@ export async function 创建上下文(request, env, ctx) {
 	反代并发拨号数 = Math.max(1, Number(env.PROXY_CONCURRENT_DIAL) || 反代并发拨号数);
 	TCP并发拨号数 = Math.max(1, Number(env.TCP_CONCURRENT_DIAL) || TCP并发拨号数);
 	if (!env.TCP_CONCURRENT_DIAL && TCP并发拨号数 !== 1 && 识别运营商(request) === 'cmcc') TCP并发拨号数 = 1;
-	let 默认反代IP = (`${request.cf.colo}.${特征码字典[0]}.${特征码字典[1]}SsSs.nEt`).toLowerCase(), 默认反代兜底 = true;
+	let 默认反代IP = (`${cf信息(request).colo}.${特征码字典[0]}.${特征码字典[1]}SsSs.nEt`).toLowerCase(), 默认反代兜底 = true;
 	if (env.PROXYIP) {
 		const proxyIPs = await 整理成数组(env.PROXYIP);
 		默认反代IP = proxyIPs[Math.floor(Math.random() * proxyIPs.length)];
@@ -331,7 +335,7 @@ export async function handleAdmin(K) {
 	} else if (区分大小写访问路径 === 'admin/ADD.txt') {// 处理 admin/ADD.txt 请求，返回本地优选IP
 		let 本地优选IP = await env.KV.get('ADD.txt') || 'null';
 		if (本地优选IP == 'null') 本地优选IP = (await 生成随机IP(request, config_JSON.优选订阅生成.本地IP库.随机数量, config_JSON.优选订阅生成.本地IP库.指定端口))[1];
-		return new Response(本地优选IP, { status: 200, headers: { 'Content-Type': 'text/plain;charset=utf-8', 'asn': request.cf.asn } });
+		return new Response(本地优选IP, { status: 200, headers: { 'Content-Type': 'text/plain;charset=utf-8', 'asn': String(cf信息(request).asn || '') } });
 	} else if (访问路径 === 'admin/cf.json') {// CF配置文件
 		return new Response(JSON.stringify(request.cf, null, 2), { status: 200, headers: { 'Content-Type': 'application/json;charset=utf-8' } });
 	}
@@ -563,7 +567,7 @@ export function handleRobots() {
 export async function handlePage(K) {
 	const { url, UA, 管理员密码, 加密秘钥, userID, host, uuidRegex, envUUID, 访问路径, request, env, ctx, 访问IP } = K;
 
-	if (url.protocol === 'http:') return Response.redirect(url.href.replace(`http://${url.hostname}`, `https://${url.hostname}`), 301);
+	if (需要跳转HTTPS(url, request, env)) return Response.redirect(url.href.replace(`http://${url.hostname}`, `https://${url.hostname}`), 301);
 	if (!管理员密码) return fetch(Pages静态页面 + '/noADMIN').then(r => { const headers = new Headers(r.headers); headers.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate'); headers.set('Pragma', 'no-cache'); headers.set('Expires', '0'); return new Response(r.body, { status: 404, statusText: r.statusText, headers }) });
 
 	if (env.KV && typeof env.KV.get === 'function') {
@@ -610,6 +614,23 @@ export async function handlePage(K) {
 }
 
 ///////////////////////////////////////////////////////////////////////叉HTTP传输数据///////////////////////////////////////////////
+async function MD5摘要(数据) {
+	try {
+		return await crypto.subtle.digest('MD5', 数据);
+	} catch (e) {
+		return 简易MD5(数据);
+	}
+}
+
+function 需要跳转HTTPS(url, request, env) {
+	if (url.protocol !== 'http:') return false;
+	if ((request.headers.get('x-forwarded-proto') || '').toLowerCase() === 'https') return false;
+	if (request.cf) return true;
+	return env.FORCE_HTTPS === '1' || env.FORCE_HTTPS === 'true';
+}
+
+function cf信息(request) { return request.cf || {} }
+
 const HPACKHuffman码长 = [
 	13, 23, 28, 28, 28, 28, 28, 28, 28, 24, 30, 28, 28, 30, 28, 28,
 	28, 28, 28, 28, 28, 28, 30, 28, 28, 28, 28, 28, 28, 28, 28, 28,
@@ -1370,7 +1391,8 @@ function 解码WS早期数据(header, token) {
 
 ///////////////////////////////////////////////////////////////////////WS传输数据///////////////////////////////////////////////
 async function 处理WS请求(request, yourUUID, url, 反代上下文 = {}) {
-	const WS套接字对 = new WebSocketPair();
+		if (typeof WebSocketPair === 'undefined') return new Response('当前运行环境不支持 WebSocket 升级：WebSocketPair 是 Cloudflare Workers 的专有 API', { status: 501, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+const WS套接字对 = new WebSocketPair();
 	const [clientSock, serverSock] = Object.values(WS套接字对);
 	try { (/** @type {any} */ (serverSock)).accept({ allowHalfOpen: true }) }
 	catch (_) { serverSock.accept() }
@@ -2207,7 +2229,7 @@ async function SS派生主密钥(passwordText, keyLen) {
 		while (result.byteLength < keyLen) {
 			const input = new Uint8Array(prev.byteLength + pwBytes.byteLength);
 			input.set(prev, 0); input.set(pwBytes, prev.byteLength);
-			prev = new Uint8Array(await crypto.subtle.digest('MD5', input));
+			prev = new Uint8Array(await MD5摘要(input));
 			result = 拼接字节数据(result, prev);
 		}
 		return result.slice(0, keyLen);
@@ -4288,7 +4310,7 @@ async function turnConnect(proxy, targetHost, targetPort, TCP连接) {
 			if (!realmBytes || !nonce?.byteLength) throw new Error('TURN authentication challenge is missing realm or nonce');
 
 			const realm = textDecoder.decode(realmBytes);
-			integrityKey = new Uint8Array(await crypto.subtle.digest('MD5', textEncoder.encode(`${proxy.username}:${realm}:${proxy.password}`)));
+			integrityKey = new Uint8Array(await MD5摘要(textEncoder.encode(`${proxy.username}:${realm}:${proxy.password}`)));
 			authAttributes = [
 				createTurnStunAttribute(TURN_STUN_ATTR.USERNAME, textEncoder.encode(proxy.username)),
 				createTurnStunAttribute(TURN_STUN_ATTR.REALM, textEncoder.encode(realm)),
@@ -5419,7 +5441,7 @@ function Surge订阅配置文件热补丁(content, url, config_JSON) {
 async function 请求日志记录(env, request, 访问IP, 请求类型 = "Get_SUB", config_JSON, 是否写入KV日志 = true) {
 	try {
 		const 当前时间 = new Date();
-		const 日志内容 = { TYPE: 请求类型, IP: 访问IP, ASN: `AS${request.cf.asn || '0'} ${request.cf.asOrganization || 'Unknown'}`, CC: `${request.cf.country || 'N/A'} ${request.cf.city || 'N/A'}`, URL: request.url, UA: request.headers.get('User-Agent') || 'Unknown', TIME: 当前时间.getTime() };
+		const 日志内容 = { TYPE: 请求类型, IP: 访问IP, ASN: `AS${cf信息(request).asn || '0'} ${cf信息(request).asOrganization || 'Unknown'}`, CC: `${cf信息(request).country || 'N/A'} ${cf信息(request).city || 'N/A'}`, URL: request.url, UA: request.headers.get('User-Agent') || 'Unknown', TIME: 当前时间.getTime() };
 		if (config_JSON.TG.启用) {
 			try {
 				const TG_TXT = await env.KV.get('tg.json');
@@ -5485,11 +5507,11 @@ function 掩码敏感信息(文本, 前缀长度 = 3, 后缀长度 = 2) {
 async function MD5MD5(文本) {
 	const 编码器 = new TextEncoder();
 
-	const 第一次哈希 = await crypto.subtle.digest('MD5', 编码器.encode(文本));
+	const 第一次哈希 = await MD5摘要(编码器.encode(文本));
 	const 第一次哈希数组 = Array.from(new Uint8Array(第一次哈希));
 	const 第一次十六进制 = 第一次哈希数组.map(字节 => 字节.toString(16).padStart(2, '0')).join('');
 
-	const 第二次哈希 = await crypto.subtle.digest('MD5', 编码器.encode(第一次十六进制.slice(7, 27)));
+	const 第二次哈希 = await MD5摘要(编码器.encode(第一次十六进制.slice(7, 27)));
 	const 第二次哈希数组 = Array.from(new Uint8Array(第二次哈希));
 	const 第二次十六进制 = 第二次哈希数组.map(字节 => 字节.toString(16).padStart(2, '0')).join('');
 
@@ -7681,7 +7703,8 @@ if(!init&&aNonce&&android&&typeof android.postMessage==='function'){ const aPort
 		lease.active.add(sid);
 
 		const sess = createSession({ secret: cfg.key, sid, lease, onClose: () => lease.active.delete(sid) });
-		const { 0: client, 1: server } = new WebSocketPair();
+			if (typeof WebSocketPair === 'undefined') return new Response('当前运行环境不支持 WebSocket 升级：WebSocketPair 是 Cloudflare Workers 的专有 API', { status: 501, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+const { 0: client, 1: server } = new WebSocketPair();
 		try {
 			sess.attach(server);
 		} catch {

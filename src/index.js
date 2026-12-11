@@ -91,7 +91,11 @@ app.use('*', async (c, next) => {
 // 原逻辑里这一步在「代理分支」之后、「noADMIN」之前，位置保持一致
 app.use('*', async (c, next) => {
 	const K = c.get('K')
-	if (K.url.protocol === 'http:') {
+	// 只在真的走明文时跳转：CF 边缘、或代理转发了 x-forwarded-proto: http、或显式 FORCE_HTTPS=1
+	const 明文 = K.url.protocol === 'http:'
+	const 已加密 = (c.req.header('x-forwarded-proto') || '').toLowerCase() === 'https'
+	const 强制 = K.env.FORCE_HTTPS === '1' || K.env.FORCE_HTTPS === 'true'
+	if (明文 && !已加密 && (K.request.cf || 强制)) {
 		return Response.redirect(
 			K.url.href.replace(`http://${K.url.hostname}`, `https://${K.url.hostname}`),
 			301,

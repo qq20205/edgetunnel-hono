@@ -7,10 +7,13 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "check": "node --check src/index.js && node --check src/core/engine.js"
+    "check": "node --check src/index.js && node --check src/core/engine.js",
+    "node": "node src/server/node.js",
+    "deno": "deno run --allow-net --allow-env --unstable-kv src/server/deno.js"
   },
   "dependencies": {
-    "hono": "^4.6.0"
+    "hono": "^4.6.0",
+    "@hono/node-server": "^1.13.0"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"
