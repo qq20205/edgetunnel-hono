@@ -1,5 +1,6 @@
 import { 注入存储 } from './storage.js';
 import { md5 as 简易MD5 } from './md5.js';
+import { 取TCP连接器, 创建WebSocket对 } from './platform.js';
 /////////////////////////////////////////////////////// 引擎 ///////////////////////////////////////////////////////
 // 本文件由 cmliu/edgetunnel 的 _worker.js 原样拆出：
 //   · 顶部常量与全局状态保持不变
@@ -1391,8 +1392,8 @@ function 解码WS早期数据(header, token) {
 
 ///////////////////////////////////////////////////////////////////////WS传输数据///////////////////////////////////////////////
 async function 处理WS请求(request, yourUUID, url, 反代上下文 = {}) {
-		if (typeof WebSocketPair === 'undefined') return new Response('当前运行环境不支持 WebSocket 升级：WebSocketPair 是 Cloudflare Workers 的专有 API', { status: 501, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
-const WS套接字对 = new WebSocketPair();
+		if (typeof WebSocketPair === 'undefined' && typeof globalThis.__平台WebSocket对 !== 'function') return new Response('当前运行环境不支持 WebSocket 升级：WebSocketPair 是 Cloudflare Workers 的专有 API', { status: 501, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+const WS套接字对 = 创建WebSocket对();
 	const [clientSock, serverSock] = Object.values(WS套接字对);
 	try { (/** @type {any} */ (serverSock)).accept({ allowHalfOpen: true }) }
 	catch (_) { serverSock.accept() }
@@ -3431,10 +3432,7 @@ async function httpsConnect(targetHost, targetPort, initialData, TCP连接, pars
 }
 
 function 创建请求TCP连接器(request) {
-	const 请求对象 = /** @type {any} */ (request);
-	const fetcher = 请求对象?.fetcher;
-	if (!fetcher || typeof fetcher.connect !== 'function') throw new Error('request.fetcher.connect unavailable');
-	return (options, init) => init === undefined ? fetcher.connect(options) : fetcher.connect(options, init);
+	return 取TCP连接器(/** @type {any} */ (request));
 }
 ////////////////////////////////////////////TLSClient by: @Alexandre_Kojeve////////////////////////////////////////////////
 const TLS_VERSION_10 = 769, TLS_VERSION_12 = 771, TLS_VERSION_13 = 772;
@@ -7703,8 +7701,8 @@ if(!init&&aNonce&&android&&typeof android.postMessage==='function'){ const aPort
 		lease.active.add(sid);
 
 		const sess = createSession({ secret: cfg.key, sid, lease, onClose: () => lease.active.delete(sid) });
-			if (typeof WebSocketPair === 'undefined') return new Response('当前运行环境不支持 WebSocket 升级：WebSocketPair 是 Cloudflare Workers 的专有 API', { status: 501, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
-const { 0: client, 1: server } = new WebSocketPair();
+			if (typeof WebSocketPair === 'undefined' && typeof globalThis.__平台WebSocket对 !== 'function') return new Response('当前运行环境不支持 WebSocket 升级：WebSocketPair 是 Cloudflare Workers 的专有 API', { status: 501, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+const { 0: client, 1: server } = 创建WebSocket对();
 		try {
 			sess.attach(server);
 		} catch {

@@ -114,10 +114,22 @@ deno run --allow-net --allow-env --unstable-kv src/server/deno.js
 
 `src/server/vercel.js` 放到 `api/index.js`（或改 `vercel.json` 的 rewrite），绑 Upstash 的两个环境变量即可。
 
-### 自建时要注意的两点
+### 自建时要注意的几点
 
 - **https 跳转**：原版见到 `http:` 就 301。自建环境在反向代理后面，内部往往是明文，照抄会死循环。现在只在「Cloudflare 边缘（有 `request.cf`）」或「显式 `FORCE_HTTPS=1`」时跳转；`x-forwarded-proto: https` 时直接放行。
-- **WebSocket**：VLESS over WS 依赖 Cloudflare 的 `WebSocketPair`，Node / Deno 没有这个 API。现在会在入口直接返回 501 并说明原因，不会抛异常。**面板、订阅、管理接口在非 CF 平台完全可用；WS 代理不行。**
+
+- **WebSocket 代理在 Node 上是能跑的**。VLESS over WS 原先依赖两个 Workers 专有能力，现在都在 `src/core/platform.js` 里做成了注入点：
+
+  | Workers | Node（`src/server/node-platform.js`） |
+  | --- | --- |
+  | `request.fetcher.connect()` | `net.connect()` 包成 `{ readable, writable, opened, closed, close }` |
+  | `new WebSocketPair()` | `ws` 库在 `upgrade` 时建连，服务端门面复刻 `accept` / `addEventListener` / `send` / `close` |
+
+  引擎本身一行协议逻辑没动：只把 `创建请求TCP连接器` 换成 `取TCP连接器(request)`，把 `new WebSocketPair()` 换成 `创建WebSocket对()`。
+
+  另外 undici 的 `Response` 拒绝 101，`安装101兼容()` 会把引擎返回的 101 降级成带标记的 200，`upgrade` 处理里认标记（或认「门面已 accept」）就算升级成功。
+
+- **Deno 的 WS 还没接**。`src/server/deno.js` 目前只起了 HTTP（面板/订阅/管理接口可用）；要跑代理得用 `Deno.connect` + `Deno.upgradeWebSocket` 再写一份 `node-platform.js` 的等价物。本机没有 deno，未实测，所以没往里塞没验证过的代码。
 
 ## 几个说明
 
@@ -128,7 +140,8 @@ deno run --allow-net --allow-env --unstable-kv src/server/deno.js
 **已验证。** 两套运行环境都跑过：
 
 - `wrangler dev --local`（CF 模拟）：`/admin` 面板、`/admin/config.json`、`/admin/log.json`、`/login` 全部 200，KV 读写正常，日志零报错；
-- `node src/server/node.js` + `STORAGE=memory`：`/login` 返回 `{"success":true}`、`/admin` 出面板、`/admin/ADD.txt` 生成优选 IP、`/admin/config.json` 读写、`/sub?token=bad` 落回伪装页，零报错。
+- `node src/server/node.js` + `STORAGE=memory`：`/login` 返回 `{"success":true}`、`/admin` 出面板、`/admin/ADD.txt` 生成优选 IP、`/admin/config.json` 读写、`/sub?token=bad` 落回伪装页，零报错；
+- **Node 上的真代理端到端**：`ws://127.0.0.1:PORT/<uuid>` 握手 101 → 服务端 `accept()` → `net.connect` 出站 → 发出 VLESS 首包 → 目标站返回的 890 字节原样从 WebSocket 推回客户端。也就是说拿这个 Node 服务当 VLESS 节点是通的，不只是面板能开。
 
 CF 侧其它接口：`/robots.txt`、`/login`（POST 密码 → `{"success":true}` + Set-Cookie）、`/admin`（面板页）、`/admin/log.json`、`/admin/config.json`（GET/POST）、`/admin/cf.json`、`/admin/ADD.txt`、`/?bridge=1`（桥接页）、`POST /random`（叉HTTP → 400 Invalid request）、http 访问 301 跳 https、token 错误的 `/sub` 落回伪装页。日志零报错。
 
