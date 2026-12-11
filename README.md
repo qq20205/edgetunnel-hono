@@ -104,11 +104,18 @@ ADMIN=你的密码 KEY=你的密钥 PORT=8787 node src/server/node.js
 
 没有 Redis 就先 `STORAGE=memory` 跑通再说。Node 的 WebCrypto 不支持 MD5，引擎里的 `MD5MD5` 会自动降级到 `src/core/md5.js` 的纯 JS 实现，结果一致（已对 `crypto.createHash('md5')` 逐个比对过）。
 
-### Deno Deploy
+### Deno
 
 ```bash
-deno run --allow-net --allow-env --unstable-kv src/server/deno.js
+deno run --allow-net --allow-env --allow-read src/server/deno.js
 ```
+
+Deno 原生就有两个对应 API，比 Node 还直接：`Deno.connect()` 和 `Deno.upgradeWebSocket()`。实现放在 `src/server/deno-platform.js`，踩到的两个坑：
+
+- `Deno.upgradeWebSocket(request)` 之后原 request 就废了（再读 header 报 `Request closed`），所以升级前先把 url 和 header 抄一份给引擎；
+- `upgradeWebSocket` 返回时 socket 的 `readyState` 还是 `CONNECTING(0)`，引擎会拿它跟 `WebSocket.OPEN(1)` 比，于是判成「客户端已关闭」直接抛 `connection superseded`。门面里把 `readyState` 做成 getter，握手期一律当 1。
+
+Deno KV 默认只在 `STORAGE=deno` 时启用；想用 Upstash 就换成两个 REST 变量。
 
 ### Vercel
 
