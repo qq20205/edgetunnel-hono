@@ -1,0 +1,9 @@
+name = "edgetunnel-hono"
+main = "src/index.js"
+compatibility_date = "2025-11-04"
+keep_vars = true
+
+# 面板的配置、日志、自定义 IP 都放在 KV 里；不用面板可以不绑
+#[[kv_namespaces]]
+#binding = "KV"      # 绑定名必须是 KV，代码按这个名字取
+#id = ""

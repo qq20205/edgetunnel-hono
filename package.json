@@ -1,0 +1,18 @@
+{
+  "name": "edgetunnel-hono",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "cmliu/edgetunnel 的 Hono 重写版：路由层交给 Hono，协议引擎原样保留",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "check": "node --check src/index.js && node --check src/core/engine.js"
+  },
+  "dependencies": {
+    "hono": "^4.6.0"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}
