@@ -28,6 +28,19 @@ export function 安装101兼容() {
 	globalThis.__已装101兼容 = true;
 }
 
+/**
+ * Node / Deno 的 fetch 会自动解压 gzip/br，但上游的 content-encoding / content-length
+ * 头会被原样带出来，于是响应体被 content-length 截断（面板页面只剩开头一截）。
+ * CF Workers 的 fetch 不解压，所以原版没这个问题。这里把这两个头摘掉。
+ */
+export function 修正编码头(响应) {
+	if (!响应 || !响应.headers || !响应.headers.has('content-encoding')) return 响应;
+	const 头 = new Headers(响应.headers);
+	头.delete('content-encoding');
+	头.delete('content-length');
+	return new Response(响应.body, { status: 响应.status, statusText: 响应.statusText, headers: 头 });
+}
+
 /** CF 的 connect(options) → Socket */
 export function 创建TCP连接({ hostname, port }) {
 	const 连接 = Deno.connect({ hostname, port, transport: 'tcp' });

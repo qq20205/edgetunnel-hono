@@ -10,7 +10,7 @@
  */
 import { serve } from '@hono/node-server'
 import app from '../index.js'
-import { 挂载WebSocket升级, 创建TCP连接 } from './node-platform.js'
+import { 挂载WebSocket升级, 创建TCP连接, 修正编码头 } from './node-platform.js'
 
 const port = Number(process.env.PORT || 8787)
 const 环境 = { ...process.env }
@@ -27,7 +27,7 @@ const 服务器 = serve(
 		fetch: (request) => {
 			// 让引擎里的 创建请求TCP连接器 能拿到 Node 的实现
 			request.平台TCP = 创建TCP连接
-			return app.fetch(request, 环境, 执行上下文)
+			return app.fetch(request, 环境, 执行上下文).then(修正编码头)
 		},
 	},
 	(info) => console.log(`edgetunnel-hono 已启动: http://localhost:${info.port}`),
