@@ -90,9 +90,10 @@ id = "你的命名空间 id"
 
 1. `env.KV` —— Cloudflare Workers KV，或任何实现了 `get`/`put` 的对象；
 2. `KV_REST_API_URL` + `KV_REST_API_TOKEN`（也认 `UPSTASH_` 前缀）—— Upstash Redis REST、Vercel KV 都是这套协议；
-3. `STORAGE=deno` —— `Deno.openKv()`，Deno Deploy 与本地 `deno run` 都能用；
-4. `STORAGE=memory` —— 进程内 Map，重启即丢，只给本地调试；
-5. 都没有 —— 面板降级成原来的 noKV 提示，代理和订阅照常。
+3. `STORAGE=file` —— 落盘到 `KV_FILE_PATH`（默认 `data/kv.json`），临时文件 + rename 原子写，自建 VPS / Docker 用这个；
+4. `STORAGE=deno` —— `Deno.openKv()`，Deno Deploy 与本地 `deno run` 都能用；
+5. `STORAGE=memory` —— 进程内 Map，重启即丢，只给本地调试；
+6. 都没有 —— 面板降级成原来的 noKV 提示，代理和订阅照常。
 
 ### Node / Docker
 
