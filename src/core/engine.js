@@ -140,7 +140,7 @@ export async function handleLogin(K) {
 		if (输入密码 === (typeof 管理员密码 === 'string' ? 管理员密码.replace(/[\r\n]/g, '') : 管理员密码)) {
 			// 密码正确，设置cookie并返回成功标记
 			const 响应 = new Response(JSON.stringify({ success: true }), { status: 200, headers: { 'Content-Type': 'application/json;charset=utf-8' } });
-			响应.headers.set('Set-Cookie', `auth=${await MD5MD5(UA + 加密秘钥 + 管理员密码)}; Path=/; Max-Age=86400; HttpOnly; Secure; SameSite=Lax`);
+			响应.headers.set('Set-Cookie', `auth=${await MD5MD5(UA + 加密秘钥 + 管理员密码)}; Path=/; Max-Age=86400; HttpOnly${cookie安全属性(url, request, env)}; SameSite=Lax`);
 			return 响应;
 		}
 	}
@@ -621,6 +621,15 @@ async function MD5摘要(数据) {
 	} catch (e) {
 		return 简易MD5(数据);
 	}
+}
+
+function cookie安全属性(url, request, env) {
+	if (url && url.protocol === 'https:') return '; Secure';
+	if (String(request?.headers?.get?.('x-forwarded-proto') || '').toLowerCase() === 'https') return '; Secure';
+	if (request && request.cf) return '; Secure';
+	const 强制 = String(env?.FORCE_HTTPS ?? '').toLowerCase();
+	if (强制 === '1' || 强制 === 'true') return '; Secure';
+	return '';
 }
 
 function 需要跳转HTTPS(url, request, env) {
